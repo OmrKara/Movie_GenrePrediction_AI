@@ -10,11 +10,10 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-import torch
 from scipy.special import expit
 
 from letterboxd_project import LABELS
-from letterboxd_project.models import ProjectMLP
+from letterboxd_project.neural import predict_neural
 
 os.environ.setdefault("LOKY_MAX_CPU_COUNT", str(os.cpu_count() or 1))
 
@@ -25,10 +24,29 @@ def predict(descriptions, model_name="u3_logistic_regression", artifact_dir=Path
     if model_name == "u8_selected_mlp":
         model_name = registry["u8_selected_mlp"]
     entry = registry["models"][model_name]
-    vectorizer = joblib.load(artifact_dir / "preprocessing" / "tfidf_vectorizer.joblib")
-    x_sparse = vectorizer.transform(pd.Series(descriptions).fillna("").astype(str))
+    texts = pd.Series(descriptions).fillna("").astype(str).tolist()
+    kind = entry.get("kind", "legacy")
+    if kind not in {"minilm", "token_cnn"}:
+        vectorizer = joblib.load(artifact_dir / "preprocessing" / "tfidf_vectorizer.joblib")
+        x_sparse = vectorizer.transform(texts)
 
-    if model_name.endswith("mlp") or model_name.startswith("u8_"):
+    if kind == "minilm":
+        saved = json.loads((artifact_dir / entry["example_embeddings"]).read_text(encoding="utf-8"))
+        pending = list(dict.fromkeys(t for t in texts if t not in saved))
+        if pending:
+            from letterboxd_project.minilm import encode
+            saved.update(zip(pending, encode(pending)))
+        features = np.asarray([saved[t] for t in texts], dtype=np.float32)
+        probabilities = joblib.load(artifact_dir / entry["artifact"]).predict_proba(features)
+    elif kind == "token_cnn":
+        vocab = json.loads((artifact_dir / entry["vocabulary"]).read_text(encoding="utf-8"))
+        probabilities = predict_neural(kind, artifact_dir / entry["artifact"], texts, vocab)
+    elif kind in {"tfidf_cnn", "mlp"}:
+        probabilities = predict_neural(kind, artifact_dir / entry.get("inference_artifact", entry["artifact"]),
+                                       x_sparse.toarray().astype(np.float32))
+    elif model_name.endswith("mlp") or model_name.startswith("u8_"):
+        import torch
+        from letterboxd_project.models import ProjectMLP
         checkpoint_path = artifact_dir / entry["artifact"]
         try:
             checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
@@ -62,6 +80,9 @@ def predict(descriptions, model_name="u3_logistic_regression", artifact_dir=Path
     result = {f"{label}_prob": probabilities[:, j] for j, label in enumerate(LABELS)}
     result.update({f"{label}_pred": (probabilities[:, j] >= threshold).astype(int)
                    for j, label in enumerate(LABELS)})
+    if kind == "minilm" and "cluster_centers" in entry:
+        centers = np.load(artifact_dir / entry["cluster_centers"], allow_pickle=False)
+        result["u10_cluster"] = 1 + np.argmin(((features[:, None, :] - centers) ** 2).sum(axis=2), axis=1)
     return pd.DataFrame(result), probabilities
 
 

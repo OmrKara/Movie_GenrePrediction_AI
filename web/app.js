@@ -1,180 +1,222 @@
-const modelSelect = document.getElementById("model-select");
-const form = document.getElementById("composer-form");
-const textarea = document.getElementById("description");
-const sendButton = document.getElementById("send-button");
-const messages = document.getElementById("messages");
-const welcome = document.getElementById("welcome");
-const characterCount = document.getElementById("character-count");
-const conversation = document.getElementById("conversation");
-
-const labelNames = {
-  Action: "Action",
-  Comedy: "Comedy",
-  Drama: "Drama",
-  Horror: "Horror",
-  Romance: "Romance",
+const $ = (id) => document.getElementById(id);
+const modelSelect = $("model-select");
+const textarea = $("description");
+const messages = $("messages");
+const form = $("composer-form");
+const study = $("study");
+const catalog = new Map();
+const names = {
+  Action: "Aksiyon",
+  Comedy: "Komedi",
+  Drama: "Dram",
+  Horror: "Korku",
+  Romance: "Romantik",
 };
+const examples = {
+  1146220: {
+    label: "Romantik",
+    text: "In a once thriving Arizona mining town, a woman starts renovating an abandoned brothel and meets the ghosts who still haunt it.",
+  },
+  1465987: {
+    label: "Dram",
+    text: "Tender exploration of a disconnected relationship between a beautiful stage performer from China, who is trying to preserve her dignity, and a Malay motorcycle gangster, who clings on to their love hopelessly.",
+  },
+};
+const score = (value) =>
+  value.toLocaleString("tr-TR", {
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 4,
+  });
+const pct = (value) =>
+  "%" + (100 * value).toLocaleString("tr-TR", { maximumFractionDigits: 1 });
+let busy = false;
 
-function el(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
 }
-
+function compose() {
+  textarea.style.height = "auto";
+  textarea.style.height = Math.min(textarea.scrollHeight, 180) + "px";
+  $("character-count").textContent = textarea.value.length + " / 5000";
+  $("send-button").disabled = busy || !catalog.size || !textarea.value.trim();
+}
+function fillInput(text) {
+  textarea.value = text;
+  compose();
+  textarea.focus();
+}
 async function loadModels() {
   const response = await fetch("/api/models");
-  if (!response.ok) throw new Error("Model listesi yüklenemedi.");
-  const data = await response.json();
+  if (!response.ok) throw Error("Model listesi yüklenemedi.");
+  const { models } = await response.json();
+  const visible = models
+    .filter((m) => m.id !== "u8_selected_mlp")
+    .sort((a, b) => b.macro_f1 - a.macro_f1);
   modelSelect.replaceChildren();
-  for (const model of data.models) {
-    const option = document.createElement("option");
+  for (const model of visible) {
+    catalog.set(model.id, model);
+    const option = el(
+      "option",
+      "",
+      model.title + " · F1 " + score(model.macro_f1),
+    );
     option.value = model.id;
-    const score = Number.isFinite(model.macro_f1) ? ` · Macro-F1 ${model.macro_f1.toFixed(3)}` : "";
-    option.textContent = `${model.title}${score}`;
     modelSelect.append(option);
   }
-  if (data.models.some((model) => model.id === "u3_logistic_regression")) {
-    modelSelect.value = "u3_logistic_regression";
+  modelSelect.disabled = false;
+  for (const m of visible
+    .filter((x) => Number.isFinite(x.test_macro_f1))
+    .sort((a, b) => b.test_macro_f1 - a.test_macro_f1)) {
+    const row = el("tr");
+    row.append(
+      el("th", "", m.title),
+      el("td", "", score(m.macro_f1)),
+      el("td", "", score(m.test_macro_f1)),
+    );
+    $("score-table").append(row);
   }
+  compose();
 }
-
-function addUserMessage(description) {
-  const wrapper = el("article", "message user");
-  wrapper.append(el("div", "user-bubble", description));
-  messages.append(wrapper);
-  return wrapper;
-}
-
-function addAssistantShell(modelTitle) {
-  const wrapper = el("article", "message assistant-message");
-  const heading = el("div", "assistant-heading");
-  heading.append(el("span", "assistant-mark", "L"));
-  heading.append(el("span", "", modelTitle));
-  const body = el("div", "assistant-body");
-  body.append(el("div", "loading", "Tür tahminleri hesaplanıyor"));
-  wrapper.append(heading, body);
-  messages.append(wrapper);
-  return body;
-}
-
-function renderResult(container, result) {
-  container.replaceChildren();
+function renderResult(body, result, text, model) {
   const card = el("section", "result-card");
-  const top = el("div", "result-top");
-  top.append(el("h2", "", "Tahmin edilen türler"));
-  top.append(el("span", "threshold", `Karar eşiği: ${(result.threshold * 100).toFixed(0)}%`));
-
+  const heading = el("div", "result-top");
+  heading.append(
+    el("h2", "", "Tahmin edilen türler"),
+    el("span", "threshold", "Karar eşiği " + pct(result.threshold)),
+  );
   const chips = el("div", "prediction-chips");
-  if (result.predicted_labels.length) {
-    for (const label of result.predicted_labels) chips.append(el("span", "chip", labelNames[label] || label));
-  } else {
+  for (const label of result.predicted_labels)
+    chips.append(el("span", "chip", names[label]));
+  if (!chips.childElementCount)
     chips.append(el("span", "chip empty", "Eşiği geçen tür yok"));
-  }
-
-  const topClass = el("p", "top-class");
-  const topLabel = labelNames[result.top_label] || result.top_label;
-  topClass.append(document.createTextNode("En yüksek olasılık: "));
-  topClass.append(el("strong", "", topLabel));
-  topClass.append(document.createTextNode(` · ${(result.probabilities[result.top_label] * 100).toFixed(1)}%`));
-
   const list = el("div", "probability-list");
-  for (const [label, probability] of Object.entries(result.probabilities)) {
+  for (const [label, value] of Object.entries(result.probabilities).sort(
+    (a, b) => b[1] - a[1],
+  )) {
     const row = el("div", "probability-row");
-    row.append(el("span", "probability-label", labelNames[label] || label));
     const track = el("div", "probability-track");
-    const fill = el("div", "probability-fill");
-    fill.style.width = `${Math.max(0, Math.min(100, probability * 100))}%`;
+    const fill = el(
+      "div",
+      result.predicted_labels.includes(label)
+        ? "probability-fill"
+        : "probability-fill below",
+    );
+    fill.style.width = value * 100 + "%";
     track.append(fill);
-    row.append(track);
-    row.append(el("span", "probability-value", `${(probability * 100).toFixed(1)}%`));
+    row.append(
+      el("span", "", names[label]),
+      track,
+      el("span", "probability-value", pct(value)),
+    );
     list.append(row);
   }
-
-  card.append(top, chips, topClass, list);
-  card.append(el("p", "model-footnote", "Olasılıklar, seçilen modelin skorlarıdır. SVM skorları olasılık kalibrasyonu içermez."));
-  container.append(card);
+  card.append(heading, chips, list);
+  const example = Object.values(examples).find((e) => e.text === text);
+  if (example)
+    card.append(
+      el("p", "example-label", "Bu filmin katalog etiketi: " + example.label),
+    );
+  if (result.u10_cluster)
+    card.append(
+      el(
+        "p",
+        "model-footnote",
+        "U10 · Benzer açıklamaların kümesi: " +
+          result.u10_cluster +
+          " / 5. Küme numarası bir tür etiketi taşımaz.",
+      ),
+    );
+  const metrics =
+    "Doğrulama F1 " +
+    score(model.macro_f1) +
+    (Number.isFinite(model.test_macro_f1)
+      ? " · Test F1 " + score(model.test_macro_f1)
+      : "");
+  card.append(el("p", "model-footnote", metrics));
+  if (model.id === "u6_linear_svm")
+    card.append(
+      el(
+        "p",
+        "model-footnote",
+        "SVM yüzdeleri kalibre edilmemiş karar skorlarıdır.",
+      ),
+    );
+  const again = el("button", "link-button", "Aynı metni başka modelle dene");
+  again.type = "button";
+  again.onclick = () => {
+    if (!busy) {
+      fillInput(text);
+      modelSelect.focus();
+    }
+  };
+  card.append(again);
+  body.replaceChildren(card);
 }
-
-function scrollToLatest() {
-  requestAnimationFrame(() => {
-    conversation.scrollTop = conversation.scrollHeight;
-  });
-}
-
-async function submitDescription(description) {
-  const trimmed = description.trim();
-  if (!trimmed || sendButton.disabled) return;
-  welcome.hidden = true;
-  const selected = modelSelect.selectedOptions[0];
-  const modelName = modelSelect.value;
-  addUserMessage(trimmed);
-  const resultContainer = addAssistantShell(selected ? selected.textContent : modelName);
-  sendButton.disabled = true;
-  textarea.disabled = true;
-  scrollToLatest();
-
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const text = textarea.value.trim();
+  const model = catalog.get(modelSelect.value);
+  if (!text || busy || !model) return;
+  busy = true;
+  compose();
+  modelSelect.disabled = textarea.disabled = $("new-chat").disabled = true;
+  $("welcome").hidden = true;
+  const user = el("article", "message user");
+  user.append(el("div", "user-bubble", text));
+  const reply = el("article", "message assistant-message");
+  const title = el("div", "assistant-heading", model.title);
+  const body = el("div", "assistant-body");
+  body.append(el("div", "loading", "Tür skorları hesaplanıyor…"));
+  reply.append(title, body);
+  messages.append(user, reply);
+  reply.scrollIntoView({ block: "nearest" });
   try {
     const response = await fetch("/api/predict", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ description: trimmed, model: modelName }),
+      body: JSON.stringify({ description: text, model: model.id }),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Tahmin sırasında hata oluştu.");
-    renderResult(resultContainer, result);
-  } catch (error) {
-    resultContainer.replaceChildren(el("p", "error-text", error.message));
-  } finally {
-    sendButton.disabled = false;
-    textarea.disabled = false;
+    if (!response.ok)
+      throw Error(
+        "Tahmin tamamlanamadı. Metni koruduk, tekrar deneyebilirsin.",
+      );
+    renderResult(body, await response.json(), text, model);
     textarea.value = "";
-    updateComposer();
-    textarea.focus();
-    scrollToLatest();
+  } catch (err) {
+    body.replaceChildren(el("p", "error-text", err.message));
+  } finally {
+    busy = false;
+    modelSelect.disabled = textarea.disabled = $("new-chat").disabled = false;
+    compose();
+    reply.scrollIntoView({ block: "nearest" });
   }
-}
-
-function updateComposer() {
-  textarea.style.height = "auto";
-  textarea.style.height = `${Math.min(textarea.scrollHeight, 180)}px`;
-  characterCount.textContent = `${textarea.value.length} / 5000`;
-}
-
-form.addEventListener("submit", (event) => {
-  event.preventDefault();
-  submitDescription(textarea.value);
 });
-
-textarea.addEventListener("input", updateComposer);
+textarea.addEventListener("input", compose);
 textarea.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey) {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     form.requestSubmit();
   }
 });
-
-document.querySelectorAll(".suggestion").forEach((button) => {
-  button.addEventListener("click", () => {
-    textarea.value = button.textContent;
-    updateComposer();
-    textarea.focus();
-  });
-});
-
-document.getElementById("new-chat").addEventListener("click", () => {
+document
+  .querySelectorAll("[data-film]")
+  .forEach((b) => (b.onclick = () => fillInput(examples[b.dataset.film].text)));
+$("new-chat").onclick = () => {
   messages.replaceChildren();
-  welcome.hidden = false;
-  textarea.value = "";
-  updateComposer();
-  textarea.focus();
-});
-
-loadModels().catch((error) => {
-  const option = document.createElement("option");
-  option.value = "u3_logistic_regression";
-  option.textContent = "U3 · Lojistik regresyon";
-  modelSelect.replaceChildren(option);
-  const warning = el("p", "error-text", error.message);
-  messages.append(warning);
-});
+  $("welcome").hidden = false;
+  fillInput("");
+};
+$("show-results").onclick = () => study.showModal();
+$("close-study").onclick = () => study.close();
+loadModels().catch(() =>
+  messages.append(
+    el(
+      "p",
+      "error-text",
+      "Model listesi yüklenemedi. Sayfayı yenileyerek tekrar dene.",
+    ),
+  ),
+);

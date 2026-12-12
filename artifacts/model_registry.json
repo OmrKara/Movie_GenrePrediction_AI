@@ -31,7 +31,12 @@
         "exact_match_accuracy": 0.052348993288590606
       },
       "training_seconds": 0.98,
-      "prediction_strategy": "multi-output distance-weighted KNN; equivalent per label to OVR and stores shared neighbors once"
+      "prediction_strategy": "multi-output distance-weighted KNN; equivalent per label to OVR and stores shared neighbors once",
+      "test_metrics": {
+        "macro_f1": 0.47203061705974675,
+        "macro_auc": 0.7353658187697361,
+        "exact_match": 0.049664429530201344
+      }
     },
     "u3_logistic_regression": {
       "artifact": "models/u3_logistic_regression.joblib",
@@ -42,7 +47,12 @@
         "macro_roc_auc": 0.7778967264411343,
         "exact_match_accuracy": 0.1704697986577181
       },
-      "training_seconds": 2.23
+      "training_seconds": 2.23,
+      "test_metrics": {
+        "macro_f1": 0.5381007080360628,
+        "macro_auc": 0.7773576671382232,
+        "exact_match": 0.1563758389261745
+      }
     },
     "u4_decision_tree": {
       "artifact": "models/u4_decision_tree.joblib",
@@ -53,7 +63,12 @@
         "macro_roc_auc": 0.613088973286018,
         "exact_match_accuracy": 0.024832214765100672
       },
-      "training_seconds": 41.05
+      "training_seconds": 41.05,
+      "test_metrics": {
+        "macro_f1": 0.3996908961360631,
+        "macro_auc": 0.589316080760888,
+        "exact_match": 0.02953020134228188
+      }
     },
     "u5_random_forest": {
       "artifact": "models/u5_random_forest.joblib",
@@ -64,7 +79,12 @@
         "macro_roc_auc": 0.6555370500007521,
         "exact_match_accuracy": 0.04563758389261745
       },
-      "training_seconds": 61.72
+      "training_seconds": 61.72,
+      "test_metrics": {
+        "macro_f1": 0.4212728722878326,
+        "macro_auc": 0.6469200187495658,
+        "exact_match": 0.03557046979865772
+      }
     },
     "u5_gradient_boosting": {
       "artifact": "models/u5_gradient_boosting.joblib",
@@ -75,7 +95,12 @@
         "macro_roc_auc": 0.7190043119064777,
         "exact_match_accuracy": 0.14966442953020134
       },
-      "training_seconds": 85.73
+      "training_seconds": 85.73,
+      "test_metrics": {
+        "macro_f1": 0.4744428289923982,
+        "macro_auc": 0.711337148298076,
+        "exact_match": 0.14228187919463087
+      }
     },
     "u6_linear_svm": {
       "artifact": "models/u6_linear_svm.joblib",
@@ -86,7 +111,12 @@
         "macro_roc_auc": 0.7750681409593877,
         "exact_match_accuracy": 0.2738255033557047
       },
-      "training_seconds": 0.93
+      "training_seconds": 0.93,
+      "test_metrics": {
+        "macro_f1": 0.50916605537351,
+        "macro_auc": 0.7717579375711078,
+        "exact_match": 0.2550335570469799
+      }
     },
     "u7_mlp": {
       "artifact": "models/u7_mlp.pt",
@@ -107,7 +137,14 @@
         64
       ],
       "dropout": 0.2,
-      "learning_rate": 0.001
+      "learning_rate": 0.001,
+      "kind": "mlp",
+      "inference_artifact": "models/u7_mlp.npz",
+      "test_metrics": {
+        "macro_f1": 0.49955060633317616,
+        "macro_auc": 0.7634784981243989,
+        "exact_match": 0.1087248322147651
+      }
     },
     "u8_mlp_dropout0": {
       "artifact": "models/u8_mlp_dropout0.pt",
@@ -128,7 +165,9 @@
         64
       ],
       "dropout": 0.0,
-      "learning_rate": 0.001
+      "learning_rate": 0.001,
+      "kind": "mlp",
+      "inference_artifact": "models/u8_mlp_dropout0.npz"
     },
     "u8_mlp_dropout02": {
       "artifact": "models/u8_mlp_dropout02.pt",
@@ -149,7 +188,9 @@
         64
       ],
       "dropout": 0.2,
-      "learning_rate": 0.001
+      "learning_rate": 0.001,
+      "kind": "mlp",
+      "inference_artifact": "models/u8_mlp_dropout02.npz"
     },
     "u8_mlp_large": {
       "artifact": "models/u8_mlp_large.pt",
@@ -170,7 +211,9 @@
         128
       ],
       "dropout": 0.2,
-      "learning_rate": 0.001
+      "learning_rate": 0.001,
+      "kind": "mlp",
+      "inference_artifact": "models/u8_mlp_large.npz"
     },
     "u8_mlp_lr0005": {
       "artifact": "models/u8_mlp_lr0005.pt",
@@ -191,7 +234,73 @@
         64
       ],
       "dropout": 0.2,
-      "learning_rate": 0.0005
+      "learning_rate": 0.0005,
+      "kind": "mlp",
+      "inference_artifact": "models/u8_mlp_lr0005.npz",
+      "test_metrics": {
+        "macro_f1": 0.4970028132672491,
+        "macro_auc": 0.7681236990740947,
+        "exact_match": 0.20939597315436242
+      }
+    },
+    "raw_tfidf_lr": {
+      "kind": "linear",
+      "artifact": "models/raw_tfidf_lr.joblib",
+      "uses_pca": false,
+      "threshold": 0.22,
+      "validation_metrics": {
+        "macro_f1": 0.5394505453146252
+      },
+      "test_metrics": {
+        "macro_f1": 0.5400278772784446,
+        "macro_auc": 0.7748279814547259,
+        "exact_match": 0.19463087248322147
+      }
+    },
+    "raw_tfidf_cnn": {
+      "kind": "tfidf_cnn",
+      "artifact": "models/raw_tfidf_cnn.npz",
+      "uses_pca": false,
+      "threshold": 0.51,
+      "validation_metrics": {
+        "macro_f1": 0.4799371342116351
+      },
+      "test_metrics": {
+        "macro_f1": 0.45474183680907937,
+        "macro_auc": 0.7294366425270544,
+        "exact_match": 0.17651006711409395
+      }
+    },
+    "token_sequence_cnn": {
+      "kind": "token_cnn",
+      "artifact": "models/token_sequence_cnn.npz",
+      "uses_pca": false,
+      "threshold": 0.43,
+      "validation_metrics": {
+        "macro_f1": 0.5006362773250943
+      },
+      "vocabulary": "preprocessing/cnn_vocabulary.json",
+      "test_metrics": {
+        "macro_f1": 0.47554182365914804,
+        "macro_auc": 0.7257227096655503,
+        "exact_match": 0.174496644295302
+      }
+    },
+    "u9_minilm_lr": {
+      "kind": "minilm",
+      "artifact": "models/letterboxd_u9_classifier.joblib",
+      "uses_pca": false,
+      "threshold": 0.3,
+      "validation_metrics": {
+        "macro_f1": 0.6088515567278978
+      },
+      "example_embeddings": "preprocessing/minilm_examples.json",
+      "cluster_centers": "models/u10_cluster_centers.npy",
+      "test_metrics": {
+        "macro_f1": 0.593075435979122,
+        "macro_auc": 0.8179930001949142,
+        "exact_match": 0.33489932885906043
+      }
     }
   },
   "u8_selected_mlp": "u8_mlp_lr0005",

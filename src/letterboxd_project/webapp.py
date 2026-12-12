@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+from threading import Lock
+from threadpoolctl import threadpool_limits
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -16,6 +18,10 @@ DEFAULT_ARTIFACTS = PROJECT_ROOT / "artifacts"
 WEB_DIR = PROJECT_ROOT / "web"
 MAX_DESCRIPTION_LENGTH = 5000
 MODEL_TITLES = {
+    "u9_minilm_lr": "U9 · MiniLM + lojistik regresyon",
+    "raw_tfidf_lr": "Final · TF-IDF + lojistik regresyon",
+    "raw_tfidf_cnn": "Final · TF-IDF + 1D CNN",
+    "token_sequence_cnn": "Final · Kelime dizisi + 1D CNN",
     "u2_knn": "U2 · kNN",
     "u3_logistic_regression": "U3 · Lojistik regresyon",
     "u4_decision_tree": "U4 · Karar ağacı",
@@ -33,6 +39,7 @@ MODEL_TITLES = {
 
 def make_handler(artifact_dir: Path):
     registry_path = artifact_dir / "model_registry.json"
+    inference_lock = Lock()
 
     class AppHandler(BaseHTTPRequestHandler):
         def _send(self, status: int, payload: bytes, content_type: str) -> None:
@@ -54,6 +61,8 @@ def make_handler(artifact_dir: Path):
                 self._serve_file("app.js", "text/javascript; charset=utf-8")
             elif self.path == "/style.css":
                 self._serve_file("style.css", "text/css; charset=utf-8")
+            elif self.path == "/final-report.pdf":
+                self._serve_file("final-report.pdf", "application/pdf")
             elif self.path == "/api/models":
                 try:
                     registry = json.loads(registry_path.read_text(encoding="utf-8"))
@@ -68,6 +77,7 @@ def make_handler(artifact_dir: Path):
                             "id": key,
                             "title": MODEL_TITLES.get(key, key),
                             "macro_f1": metrics.get("macro_f1"),
+                            "test_macro_f1": registry["models"][resolved_key].get("test_metrics", {}).get("macro_f1"),
                         })
                     self._send_json(200, {"models": models, "labels": LABELS})
                 except (OSError, ValueError, KeyError) as error:
@@ -93,7 +103,7 @@ def make_handler(artifact_dir: Path):
                 except ValueError:
                     self._send_json(400, {"error": "İstek boyutu okunamadı."})
                     return
-                if length <= 0 or length > MAX_DESCRIPTION_LENGTH + 1000:
+                if length <= 0 or length > MAX_DESCRIPTION_LENGTH * 12 + 1000:
                     self._send_json(413, {"error": "Açıklama boş olamaz ve en fazla 5.000 karakter olmalıdır."})
                     return
                 request = json.loads(self.rfile.read(length))
@@ -124,9 +134,10 @@ def make_handler(artifact_dir: Path):
                     self._send_json(400, {"error": "Seçilen model bulunamadı."})
                     return
 
-                prediction_frame, probability_array = predict(
-                    [description], model_name=model_name, artifact_dir=artifact_dir
-                )
+                with inference_lock, threadpool_limits(limits=1):
+                    prediction_frame, probability_array = predict(
+                        [description], model_name=model_name, artifact_dir=artifact_dir
+                    )
                 resolved_name = registry.get("u8_selected_mlp") if model_name == "u8_selected_mlp" else model_name
                 threshold = float(registry["models"][resolved_name]["threshold"])
                 probabilities = {
@@ -143,6 +154,8 @@ def make_handler(artifact_dir: Path):
                     "threshold": threshold,
                     "predicted_labels": predicted_labels,
                     "top_label": top_label,
+                    "u10_cluster": (int(prediction_frame.iloc[0]["u10_cluster"])
+                                    if "u10_cluster" in prediction_frame else None),
                     "probabilities": probabilities,
                 })
             except (json.JSONDecodeError, UnicodeDecodeError):
