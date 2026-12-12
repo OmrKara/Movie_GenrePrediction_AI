@@ -173,6 +173,11 @@ form.addEventListener("submit", async (event) => {
   reply.append(title, body);
   messages.append(user, reply);
   reply.scrollIntoView({ block: "nearest" });
+  const loadHint = setTimeout(() => {
+    if (model.id === "u9_minilm_lr" && !Object.values(examples).some(e => e.text === text)) {
+      body.textContent = "MiniLM hazırlanıyor. İlk özel açıklamada model dosyalarının yüklenmesi biraz sürebilir.";
+    }
+  }, 5000);
   try {
     const response = await fetch("/api/predict", {
       method: "POST",
@@ -188,6 +193,7 @@ form.addEventListener("submit", async (event) => {
   } catch (err) {
     body.replaceChildren(el("p", "error-text", err.message));
   } finally {
+    clearTimeout(loadHint);
     busy = false;
     modelSelect.disabled = textarea.disabled = $("new-chat").disabled = false;
     compose();

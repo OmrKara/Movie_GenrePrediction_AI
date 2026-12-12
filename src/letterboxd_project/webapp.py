@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from letterboxd_project import LABELS
-from letterboxd_project.predict import predict
+from letterboxd_project.predict import example_embeddings, predict
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -134,12 +134,18 @@ def make_handler(artifact_dir: Path):
                     self._send_json(400, {"error": "Seçilen model bulunamadı."})
                     return
 
+                resolved_name = registry.get("u8_selected_mlp") if model_name == "u8_selected_mlp" else model_name
+                entry = registry["models"][resolved_name]
+                if entry.get("kind") == "minilm" and description not in example_embeddings(artifact_dir, entry):
+                    # Cold downloads mustn't hold up classifiers or the prepared demo films.
+                    from letterboxd_project.minilm import HASHES, asset
+                    for filename in HASHES:
+                        asset(filename)
                 with inference_lock, threadpool_limits(limits=1):
                     prediction_frame, probability_array = predict(
                         [description], model_name=model_name, artifact_dir=artifact_dir
                     )
-                resolved_name = registry.get("u8_selected_mlp") if model_name == "u8_selected_mlp" else model_name
-                threshold = float(registry["models"][resolved_name]["threshold"])
+                threshold = float(entry["threshold"])
                 probabilities = {
                     label: float(probability_array[0, index])
                     for index, label in enumerate(LABELS)

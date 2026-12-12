@@ -18,6 +18,10 @@ from letterboxd_project.neural import predict_neural
 os.environ.setdefault("LOKY_MAX_CPU_COUNT", str(os.cpu_count() or 1))
 
 
+def example_embeddings(artifact_dir, entry):
+    return json.loads((artifact_dir / entry["example_embeddings"]).read_text(encoding="utf-8"))
+
+
 def predict(descriptions, model_name="u3_logistic_regression", artifact_dir=Path("artifacts")):
     artifact_dir = Path(artifact_dir)
     registry = json.loads((artifact_dir / "model_registry.json").read_text(encoding="utf-8"))
@@ -31,7 +35,7 @@ def predict(descriptions, model_name="u3_logistic_regression", artifact_dir=Path
         x_sparse = vectorizer.transform(texts)
 
     if kind == "minilm":
-        saved = json.loads((artifact_dir / entry["example_embeddings"]).read_text(encoding="utf-8"))
+        saved = example_embeddings(artifact_dir, entry)
         pending = list(dict.fromkeys(t for t in texts if t not in saved))
         if pending:
             from letterboxd_project.minilm import encode
